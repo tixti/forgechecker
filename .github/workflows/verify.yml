@@ -1,0 +1,46 @@
+name: Check ranked runs
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"     # every 15 minutes (GitHub may run it a few minutes late)
+  workflow_dispatch: {}         # "Run workflow" button for a check right now
+
+concurrency:
+  group: check-ranked-runs
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+    steps:
+      - name: Anything waiting?
+        id: pending
+        run: |
+          auth=(); case "$SUPABASE_SERVICE_KEY" in eyJ*) auth=(-H "Authorization: Bearer $SUPABASE_SERVICE_KEY");; esac
+          body=$(curl -sS --fail-with-body -X POST "${SUPABASE_URL%/}/rest/v1/rpc/coin_forge_pending_verifications" \
+            -H "apikey: $SUPABASE_SERVICE_KEY" "${auth[@]}" \
+            -H "Content-Type: application/json" -d '{"p_limit": 1}')
+          if [ "$body" = "[]" ]; then echo "none=true" >> "$GITHUB_OUTPUT"; echo "Nothing to check."; else echo "none=false" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/checkout@v4
+        if: steps.pending.outputs.none != 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.pending.outputs.none != 'true'
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        if: steps.pending.outputs.none != 'true'
+        run: |
+          npm ci || npm install
+          npx playwright install --with-deps chromium
+
+      - name: Replay and report
+        if: steps.pending.outputs.none != 'true'
+        run: node verify.mjs

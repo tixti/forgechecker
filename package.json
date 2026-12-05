@@ -1,0 +1,12 @@
+{
+  "name": "forge-the-odds-checker",
+  "private": true,
+  "type": "module",
+  "description": "Replays Forge the Odds ranked runs from their server seed and choice log, and confirms or removes their scores.",
+  "scripts": {
+    "check": "node verify.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.65.2"
+  }
+}
